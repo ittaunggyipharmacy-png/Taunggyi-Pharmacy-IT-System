@@ -29,7 +29,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   navItems,
   accessLoading
 }) => {
-  const groupFor = (id: string) => ['dashboard','tickets','daily-kpi'].includes(id) ? 'Daily Work' : ['assets','asset-users','security','purchases','renewals','files'].includes(id) ? 'IT Operations' : ['marketing','meetings','it-ping','cmd-catalogues','id-layout'].includes(id) ? 'Team' : 'Management';
+  const groupFor = (id: string) => ['dashboard','tickets','daily-kpi'].includes(id) ? 'Daily Work' : ['assets','asset-users','security','purchases','renewals','files'].includes(id) ? 'IT Operations' : ['marketing','meetings','it-ping','cmd-catalogues','id-layout','certificates'].includes(id) ? 'Team' : 'Management';
   const order = ['Daily Work','IT Operations','Team','Management'];
   const orderedItems = [...navItems].sort((a,b) => order.indexOf(groupFor(a.id))-order.indexOf(groupFor(b.id)));
   return (

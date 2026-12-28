@@ -227,23 +227,50 @@ async function startServer() {
   const attempts = new Map<string, { count: number; until: number }>();
   app.post('/api/auth/login', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+    if (!vaultClient || !supabaseUrl || !supabaseAnonKey) {
+      return res.status(503).json({ error: 'Credential login is not configured.' });
+    }
+
     const now = Date.now();
     for (const [key, value] of attempts) if (value.until < now) attempts.delete(key);
     const key = req.ip || 'unknown';
     const attempt = attempts.get(key) || { count: 0, until: now + 15 * 60 * 1000 };
     attempts.set(key, attempt);
     if (++attempt.count > 10) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+
     try {
-      if (!vaultClient) return res.status(503).json({ error: 'Credential login is not configured.' });
-      const { identifier, password } = req.body;
-      if (typeof identifier !== 'string' || typeof password !== 'string' || identifier.length > 254 || password.length > 4096) return res.status(400).json({ error: 'Invalid credentials.' });
-      const { data: profile } = await vaultClient.from('app_users').select('email').ilike('username', identifier.trim().replace(/[\\%_]/g, '\\$&')).maybeSingle();
-      const client = createClient((process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)!, (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY)!, { auth: { persistSession: false } });
-      const { data, error } = await client.auth.signInWithPassword({ email: profile?.email || 'invalid@example.invalid', password });
+      const { identifier, password } = req.body ?? {};
+      if (typeof identifier !== 'string' || typeof password !== 'string') {
+        return res.status(400).json({ error: 'Invalid credentials.' });
+      }
+      const cleanIdentifier = identifier.trim();
+      if (!cleanIdentifier || !password || cleanIdentifier.length > 254 || password.length > 4096) {
+        return res.status(400).json({ error: 'Invalid credentials.' });
+      }
+
+      let email = 'invalid@example.invalid';
+      if (cleanIdentifier.includes('@')) {
+        email = cleanIdentifier;
+      } else {
+        const escapedUsername = cleanIdentifier.replace(/[\\%_]/g, '\\$&');
+        const { data: profile } = await vaultClient
+          .from('app_users')
+          .select('email')
+          .ilike('username', escapedUsername)
+          .maybeSingle();
+        if (profile?.email) email = profile.email;
+      }
+
+      const client = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false } });
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
       if (error || !data.session) return res.status(401).json({ error: 'Invalid credentials.' });
       attempts.delete(key);
       res.json({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
-    } catch { res.status(401).json({ error: 'Invalid credentials.' }); }
+    } catch {
+      res.status(401).json({ error: 'Invalid credentials.' });
+    }
   });
   app.use('/api/vault', (_req, res, next) => {
     if (!vaultClient || vaultKey?.length !== 32) return res.status(503).json({ error: 'Configure the server vault key and service credentials first.' });

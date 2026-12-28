@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { Toaster, toast } from 'react-hot-toast';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
-import { ShieldOff, LayoutDashboard, Ticket as TicketIcon, Monitor, ShieldCheck, Megaphone, HardDrive, Settings, HelpCircle, Activity, Users, FileText, Briefcase, Calendar, FolderClock, Printer, BookOpenText, MessageSquare } from 'lucide-react';
+import { ShieldOff, LayoutDashboard, Ticket as TicketIcon, Monitor, ShieldCheck, Megaphone, HardDrive, Settings, HelpCircle, Activity, Users, FileText, Briefcase, Calendar, FolderClock, Printer, BookOpenText, MessageSquare, Award } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { useAuth, LoginScreen, LoadingScreen } from './features/auth';
 import { AppShell } from './components/layout';
@@ -26,6 +26,7 @@ const MeetingMinutesModule = lazy(() => import('./features/meetings').then(m => 
 const ItAnnouncementModule = lazy(() => import('./features/it-announcement/ItAnnouncementModule').then(m => ({ default: m.ItAnnouncementModule })));
 const CmdCataloguesModule = lazy(() => import('./features/cmd-catalogues/CmdCataloguesModule').then(m => ({ default: m.CmdCataloguesModule })));
 const IdLayoutGenerator = lazy(() => import('./features/id-layout').then(m => ({ default: m.IdLayoutGenerator })));
+const CertificateGeneratorPage = lazy(() => import('./features/certificate-generator').then(m => ({ default: m.CertificateGeneratorPage })));
 const TicketsModule = lazy(() => import('./features/tickets').then(m => ({ default: m.TicketsModule })));
 import { HelpSupportModule } from './components/HelpSupportModule';
 import { Status, ITTicket, ITAsset, BackupLog, BackupSchedule, ContentPlan, CCTVRequest, RenewalRecord, PurchaseRecord, SystemSettings, ActivityEntry, TaskEvidence, DailyLog, EmployeeProfile, UserRole } from './types';
@@ -39,7 +40,7 @@ const INITIAL_SCHEDULE: BackupSchedule[] = [
   { id: 'SCH-002', time: '22:00', type: 'External Drive', label: 'Nightly Physical Backup' },
 ];
 
-type ActiveTab = 'dashboard' | 'tickets' | 'assets' | 'asset-users' | 'security' | 'marketing' | 'renewals' | 'purchases' | 'files' | 'settings' | 'help' | 'kpi' | 'daily-kpi' | 'reports' | 'skills' | 'users' | 'meetings' | 'cmd-catalogues' | 'it-ping' | 'id-layout';
+type ActiveTab = 'dashboard' | 'tickets' | 'assets' | 'asset-users' | 'security' | 'marketing' | 'renewals' | 'purchases' | 'files' | 'settings' | 'help' | 'kpi' | 'daily-kpi' | 'reports' | 'skills' | 'users' | 'meetings' | 'cmd-catalogues' | 'it-ping' | 'id-layout' | 'certificates';
 
 export default function App() {
   const { canAccess, loading: accessLoading } = useAccessControl();
@@ -134,7 +135,8 @@ export default function App() {
     if (!accessLoading && userProfile && !isAdmin) {
       const allowedIds = ['tickets', 'dashboard', 'reports', 'kpi', 'daily-kpi', 'skills', 'assets', 'asset-users', 'purchases', 'renewals', 'security', 'marketing', 'files', 'settings', 'help', 'meetings']
         .filter(id => id === 'asset-users' ? canAccess(userProfile.role, 'assets') : canAccess(userProfile.role, id));
-      if (!canAccess(userProfile.role, activeTab) && activeTab !== 'asset-users' && allowedIds.length > 0) setActiveTab(allowedIds[0] as ActiveTab);
+      const isPublicToolTab = (activeTab === 'certificates' || activeTab === 'id-layout') && userProfile.role !== UserRole.STAFF;
+      if (!canAccess(userProfile.role, activeTab) && activeTab !== 'asset-users' && !isPublicToolTab && allowedIds.length > 0) setActiveTab(allowedIds[0] as ActiveTab);
       if (activeTab === 'asset-users' && !canAccess(userProfile.role, 'assets') && allowedIds.length > 0) setActiveTab(allowedIds[0] as ActiveTab);
     }
   }, [accessLoading, userProfile, isAdmin, canAccess, activeTab]);
@@ -192,12 +194,14 @@ export default function App() {
   if (!authReady) return <LoadingScreen />;
   if (!currentUser && showLogin) return <LoginScreen onLogin={login} onLoginWithCredentials={loginWithCredentials} />;
 
-  // Public landing mode: show the existing dashboard and only the ID layout tool.
+  // Public landing mode: show the existing dashboard and client-side layout/certificate tools.
   if (!currentUser) {
     const publicNavItems = [
       { id: 'dashboard', label: 'IT Insights', icon: LayoutDashboard },
       { id: 'id-layout', label: 'ID Auto Layout', icon: Printer },
+      { id: 'certificates', label: 'Certificates', icon: Award },
     ];
+    const publicTab: ActiveTab = activeTab === 'id-layout' || activeTab === 'certificates' ? activeTab : 'dashboard';
     return (
       <>
         <Toaster position="top-right" toastOptions={{ duration: 4000, className: 'glass-panel dark:text-slate-100 dark:bg-slate-800' }} />
@@ -207,7 +211,7 @@ export default function App() {
           isMobile={isMobile}
           isDarkMode={isDarkMode}
           setIsDarkMode={setIsDarkMode}
-          activeTab={activeTab === 'id-layout' ? 'id-layout' : 'dashboard'}
+          activeTab={publicTab}
           setActiveTab={(tab: string) => setActiveTab(tab as ActiveTab)}
           navItems={publicNavItems}
           accessLoading={false}
@@ -225,11 +229,13 @@ export default function App() {
           onLogin={() => setShowLogin(true)}
         >
           <AnimatePresence mode="wait">
-            <motion.div key={activeTab === 'id-layout' ? 'id-layout' : 'dashboard'} className="w-full max-w-[1600px] mx-auto" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+            <motion.div key={publicTab} className="w-full max-w-[1600px] mx-auto" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
               <Suspense fallback={<div role="status" className="p-8">Loading module…</div>}>
-                {activeTab === 'id-layout'
+                {publicTab === 'id-layout'
                   ? <IdLayoutGenerator />
-                  : <ReportsModule activities={[]} evidence={[]} allDailyLogs={[]} tickets={[]} employees={[]} />}
+                  : publicTab === 'certificates'
+                    ? <CertificateGeneratorPage />
+                    : <ReportsModule activities={[]} evidence={[]} allDailyLogs={[]} tickets={[]} employees={[]} />}
               </Suspense>
             </motion.div>
           </AnimatePresence>
@@ -257,6 +263,7 @@ export default function App() {
     { id: 'files', label: 'Cloud Files', icon: HardDrive },
     { id: 'settings', label: 'System Settings', icon: Settings },
     { id: 'id-layout', label: 'ID Auto Layout', icon: Printer },
+    { id: 'certificates', label: 'Certificates', icon: Award },
     { id: 'help', label: 'Help & Support', icon: HelpCircle },
   ];
 
@@ -269,7 +276,7 @@ export default function App() {
       return ['assets', 'asset-users', 'cmd-catalogues', 'it-ping'].includes(item.id);
     }
     
-    if (['tickets', 'help', 'meetings', 'id-layout', 'cmd-catalogues', 'it-ping'].includes(item.id)) return true;
+    if (['tickets', 'help', 'meetings', 'id-layout', 'certificates', 'cmd-catalogues', 'it-ping'].includes(item.id)) return true;
     if (item.id === 'asset-users') return !!userProfile?.role && canAccess(userProfile.role, 'assets');
     if (userProfile?.role) return canAccess(userProfile.role, item.id);
     return false;
@@ -323,6 +330,7 @@ export default function App() {
             {activeTab === 'it-ping' && canAccess(userProfile?.role as UserRole, 'it-ping') && <ItAnnouncementModule isAdmin={isAdmin} />}
             {activeTab === 'cmd-catalogues' && canAccess(userProfile?.role as UserRole, 'cmd-catalogues') && <CmdCataloguesModule />}
             {activeTab === 'id-layout' && canAccess(userProfile?.role as UserRole, 'id-layout') && <IdLayoutGenerator />}
+            {activeTab === 'certificates' && (isAdmin || userProfile?.role !== UserRole.STAFF) && <CertificateGeneratorPage />}
             {activeTab === 'skills' && isAdmin && <SkillMatrix />}
             {activeTab === 'reports' && isAdmin && <ReportsModule activities={activities} evidence={evidence} allDailyLogs={allDailyLogs} tickets={tickets} employees={employees} />}
             </Suspense>

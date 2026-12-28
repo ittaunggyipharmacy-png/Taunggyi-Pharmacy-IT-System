@@ -94,7 +94,7 @@ export function FieldInspector({
                   </div>
                 </div>
                 <textarea
-                  rows={field.text.includes('\n') ? 2 : 1}
+                  rows={field.text.includes('\n') ? 3 : 1}
                   value={field.text}
                   onFocus={() => onSelectField(field.id)}
                   onChange={(e) => onUpdateField(field.id, { text: e.target.value })}
@@ -160,7 +160,7 @@ export function FieldInspector({
                 type="number"
                 min={6}
                 max={120}
-                step={1}
+                step={0.5}
                 value={selectedField.fontSize}
                 onChange={(e) =>
                   onUpdateField(selectedField.id, {

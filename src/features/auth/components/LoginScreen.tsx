@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 
 interface LoginScreenProps {
   onLogin: () => void;
-  onLoginWithCredentials?: (user?: string, pass?: string) => Promise<boolean>;
+  onLoginWithCredentials?: (user?: string, pass?: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onLoginWithCredentials }) => {
@@ -20,13 +20,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onLoginWithCr
     setIsLoggingIn(true);
     try {
       const loginPromise = onLoginWithCredentials(username, password);
-      const timeoutPromise = new Promise<boolean>((resolve) =>
-        setTimeout(() => resolve(false), 12000)
+      const timeoutPromise = new Promise<{ ok: boolean; error?: string }>((resolve) =>
+        setTimeout(() => resolve({ ok: false, error: 'Login timed out. Please try again.' }), 12000)
       );
-      const success = await Promise.race([loginPromise, timeoutPromise]);
+      const result = await Promise.race([loginPromise, timeoutPromise]);
 
-      if (!success) {
-        toast.error('Login failed or timed out. Please check Supabase connection and credentials.');
+      if (!result.ok) {
+        toast.error(result.error || 'Login failed. Please check Supabase connection and credentials.');
       }
     } catch (error) {
       console.error('Login request failed:', error);
@@ -60,7 +60,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onLoginWithCr
             </div>
             <input
               type="text"
-              placeholder="Username"
+              placeholder="Username or Email"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="w-full bg-slate-800/50 border border-slate-700/50 text-white rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/50 transition-all placeholder:text-slate-500"

@@ -597,10 +597,10 @@ const handleUnlink = async (childAsset: ITAsset) => {
  active: filteredAssets.filter(a => a.status === "Active").length,
  maintenance: filteredAssets.filter(a => a.status === "Maintenance").length,
  totalValue: filteredAssets.reduce((acc, curr) => acc + (Number(curr.purchasePrice) || 0), 0),
- categories: filteredAssets.reduce((acc, a) => {
+ categories: filteredAssets.reduce<Record<string, number>>((acc, a) => {
  acc[a.category] = (acc[a.category] || 0) + 1;
  return acc;
- }, {} as Record<string, number>),
+ }, {}),
  peripherals: {
  keyboards: filteredAssets.filter(a => a.peripherals?.keyboard).length,
  mice: filteredAssets.filter(a => a.peripherals?.mouse).length,

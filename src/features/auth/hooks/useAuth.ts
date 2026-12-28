@@ -139,29 +139,57 @@ export function useAuth() {
     await authLogout();
   }, []);
 
-  const loginWithCredentials = useCallback(async (username?: string, password?: string) => {
+  const loginWithCredentials = useCallback(async (username?: string, password?: string): Promise<{ ok: boolean; error?: string }> => {
     const identifier = username?.trim();
-    if (!identifier || !password) return false;
+    if (!identifier || !password) {
+      return { ok: false, error: 'Please enter both username/email and password.' };
+    }
 
     try {
-      const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier, password }) });
-      if (!response.ok) return false;
-      const session = await response.json();
-      const { error } = await supabase.auth.setSession(session);
-      if (error) return false;
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password }),
+      });
+
+      let payload: { access_token?: unknown; refresh_token?: unknown; error?: unknown } | null = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok) {
+        const message = typeof payload?.error === 'string' && payload.error.trim()
+          ? payload.error
+          : 'Login failed. Please check your credentials and try again.';
+        return { ok: false, error: message };
+      }
+
+      if (typeof payload?.access_token !== 'string' || typeof payload?.refresh_token !== 'string') {
+        return { ok: false, error: 'Received an invalid session response from the server.' };
+      }
+
+      const { error } = await supabase.auth.setSession({
+        access_token: payload.access_token,
+        refresh_token: payload.refresh_token,
+      });
+      if (error) {
+        return { ok: false, error: 'Unable to establish login session. Please try again.' };
+      }
 
       // Confirm that Supabase actually established a session before reporting
       // success to the login screen. The auth listener will finish profile loading.
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError || !sessionData.session?.user) {
         console.error('Credential login session verification failed:', sessionError);
-        return false;
+        return { ok: false, error: 'Unable to verify login session. Please try again.' };
       }
 
-      return true;
+      return { ok: true };
     } catch (error) {
       console.error('Credential login request failed:', error);
-      return false;
+      return { ok: false, error: 'Unable to reach the login server. Please try again.' };
     }
   }, []);
 
