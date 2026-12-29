@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { Check, FileImage, Pencil, Trash2, Upload, X } from 'lucide-react';
-import { CertificateTemplate } from '../types';
+import { getPageSizeSpec } from '../constants';
+import { CertificatePageSize, CertificateTemplate } from '../types';
 
 interface TemplateSidebarProps {
   templates: CertificateTemplate[];
   activeTemplateId: string;
   onSelectTemplate: (template: CertificateTemplate) => void;
-  onUploadTemplate: (file: File) => void;
+  onUploadTemplate: (file: File, pageSize: CertificatePageSize) => void;
   onRenameTemplate: (templateId: string, name: string) => void;
   onDeleteTemplate: (templateId: string) => void;
 }
@@ -20,13 +21,14 @@ export function TemplateSidebar({
   onDeleteTemplate,
 }: TemplateSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadSize, setUploadSize] = useState<CertificatePageSize>('a4-landscape');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      onUploadTemplate(file);
+      onUploadTemplate(file, uploadSize);
     }
     event.target.value = '';
   };
@@ -54,6 +56,28 @@ export function TemplateSidebar({
         </span>
       </div>
 
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          Upload Size
+        </span>
+        <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+          {(['a4-landscape', 'a5-landscape'] as const).map((size) => (
+            <button
+              key={size}
+              type="button"
+              onClick={() => setUploadSize(size)}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                uploadSize === size
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              {size === 'a4-landscape' ? 'A4' : 'A5'}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
@@ -64,7 +88,7 @@ export function TemplateSidebar({
           Upload Design (PNG / JPG)
         </span>
         <span className="text-[11px] text-slate-500 dark:text-slate-400">
-          Export from Photoshop with name layer hidden
+          Save as {uploadSize === 'a5-landscape' ? 'A5 Landscape' : 'A4 Landscape'}
         </span>
       </button>
 
@@ -153,7 +177,7 @@ export function TemplateSidebar({
                       {template.name}
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {template.isBuiltIn ? 'Sample · A4 Landscape' : 'Saved locally · A4 Landscape'}
+                      {template.isBuiltIn ? 'Built-in' : 'Saved'} · {getPageSizeSpec(template.pageSize).shortLabel}
                     </p>
                   </div>
                   {!template.isBuiltIn && (

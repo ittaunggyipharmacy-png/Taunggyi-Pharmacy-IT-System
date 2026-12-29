@@ -12,11 +12,11 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
-  A4_PREVIEW_PX,
   BUILT_IN_TEMPLATE,
   BUILT_IN_TEMPLATES,
   CERTIFICATE_FONTS,
   EXPORT_DPI_OPTIONS,
+  getPageSizeSpec,
   slugifyFieldKey,
 } from './constants';
 import {
@@ -25,7 +25,7 @@ import {
   printCertificate,
 } from './exportService';
 import { deleteTemplate, loadSavedTemplates, saveTemplate } from './templateStorage';
-import { CertificateField, CertificateTemplate } from './types';
+import { CertificateField, CertificatePageSize, CertificateTemplate } from './types';
 import { CertificateCanvas } from './components/CertificateCanvas';
 import { TemplateSidebar } from './components/TemplateSidebar';
 import { FieldInspector } from './components/FieldInspector';
@@ -45,13 +45,14 @@ export function CertificateGeneratorPage() {
 
   const [zoom, setZoom] = useState(0.65);
   const [exportDpi, setExportDpi] = useState<number>(200);
+  const [twoUpOnA4, setTwoUpOnA4] = useState(true);
   const [isExporting, setIsExporting] = useState<'png' | 'pdf' | 'print' | null>(null);
   const [isBatchOpen, setIsBatchOpen] = useState(false);
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
   const allTemplates = useMemo(
-    () => [...BUILT_IN_TEMPLATES.slice(0, 1), ...savedTemplates, ...BUILT_IN_TEMPLATES.slice(1)],
+    () => [...BUILT_IN_TEMPLATES.slice(0, 2), ...savedTemplates, ...BUILT_IN_TEMPLATES.slice(2)],
     [savedTemplates]
   );
 
@@ -59,6 +60,9 @@ export function CertificateGeneratorPage() {
     () => allTemplates.find((t) => t.id === activeTemplateId) || BUILT_IN_TEMPLATE,
     [allTemplates, activeTemplateId]
   );
+
+  const activeSpec = getPageSizeSpec(activeTemplate.pageSize);
+  const isA5Active = activeTemplate.pageSize === 'a5-landscape';
 
   // Load persisted templates from IndexedDB on mount
   useEffect(() => {
@@ -87,12 +91,12 @@ export function CertificateGeneratorPage() {
     const availW = Math.max(120, container.clientWidth - 48);
     const availH = Math.max(120, container.clientHeight - 48);
     const fitScale = Math.min(
-      availW / A4_PREVIEW_PX.width,
-      availH / A4_PREVIEW_PX.height
+      availW / activeSpec.previewPx.width,
+      availH / activeSpec.previewPx.height
     );
     const clamped = Math.max(0.25, Math.min(1.4, Math.floor(fitScale * 100) / 100));
     setZoom(clamped);
-  }, []);
+  }, [activeSpec.previewPx.width, activeSpec.previewPx.height]);
 
   useEffect(() => {
     const timer = setTimeout(handleFitScreen, 120);
@@ -153,7 +157,7 @@ export function CertificateGeneratorPage() {
     setHasUnsavedChanges(false);
   };
 
-  const handleUploadTemplate = async (file: File) => {
+  const handleUploadTemplate = async (file: File, pageSize: CertificatePageSize) => {
     if (!file.type.startsWith('image/')) {
       toast.error('Please upload a PNG, JPG, or WebP image.');
       return;
@@ -164,11 +168,12 @@ export function CertificateGeneratorPage() {
       const backgroundUrl = String(reader.result || '');
       if (!backgroundUrl) return;
 
-      const baseName = file.name.replace(/\.[^/.]+$/, '').trim() || 'New Certificate';
+      const baseName = file.name.replace(/\.[^/.]+$/, '').trim() || 'New Design';
       const now = new Date().toISOString();
       const newTemplate: CertificateTemplate = {
         id: `cert-${Date.now()}`,
         name: baseName,
+        pageSize,
         backgroundUrl,
         fields: fields.map((f) => ({ ...f })),
         createdAt: now,
@@ -196,6 +201,7 @@ export function CertificateGeneratorPage() {
       const copyTemplate: CertificateTemplate = {
         id: `cert-${Date.now()}`,
         name: `${activeTemplate.name.replace(' (Sample)', '')} (Custom)`,
+        pageSize: activeTemplate.pageSize || 'a4-landscape',
         backgroundUrl: activeTemplate.backgroundUrl,
         fields: fields.map((f) => ({ ...f })),
         createdAt: now,
@@ -333,12 +339,17 @@ export function CertificateGeneratorPage() {
       const baseName = getExportBaseName();
       if (format === 'png') {
         await downloadCertificatePng(activeTemplate, fields, baseName, exportDpi);
-        toast.success('Certificate PNG downloaded.');
+        toast.success(`${activeSpec.shortLabel} PNG downloaded.`);
       } else if (format === 'pdf') {
-        await downloadCertificatePdf(activeTemplate, fields, baseName, exportDpi);
-        toast.success('Certificate A4 Landscape PDF downloaded.');
+        const useTwoUp = isA5Active && twoUpOnA4;
+        await downloadCertificatePdf(activeTemplate, fields, baseName, exportDpi, useTwoUp);
+        toast.success(
+          useTwoUp
+            ? '2-Up A4 PDF (2 × A5 cards) downloaded.'
+            : `${activeSpec.shortLabel} PDF downloaded.`
+        );
       } else {
-        await printCertificate(activeTemplate, fields, exportDpi);
+        await printCertificate(activeTemplate, fields, exportDpi, isA5Active && twoUpOnA4);
       }
     } catch (error) {
       console.error(`Certificate ${format} export failed:`, error);
@@ -354,10 +365,10 @@ export function CertificateGeneratorPage() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            Certificate Generator
+            Certificate & Card Generator
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            A4 Landscape · 297 × 210 mm · Drag fields on the canvas and export without Photoshop
+            {activeSpec.label} · Drag fields on the canvas and export without Photoshop
           </p>
         </div>
 
@@ -468,6 +479,17 @@ export function CertificateGeneratorPage() {
                   </option>
                 ))}
               </select>
+              {isA5Active && (
+                <label className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={twoUpOnA4}
+                    onChange={(e) => setTwoUpOnA4(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  2× on A4
+                </label>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -503,6 +525,7 @@ export function CertificateGeneratorPage() {
           <div className="h-[calc(100vh-290px)] min-h-[460px] max-h-[760px] flex flex-col">
             <CertificateCanvas
               backgroundUrl={activeTemplate.backgroundUrl}
+              pageSize={activeTemplate.pageSize}
               fields={fields}
               selectedFieldId={selectedFieldId}
               zoom={zoom}

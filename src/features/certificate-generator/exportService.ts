@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
-import { A4_LANDSCAPE_MM, A4_LANDSCAPE_PT } from './constants';
+import { getPageSizeSpec } from './constants';
 import { BatchRecipientRow, CertificateField, CertificateTemplate } from './types';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -72,9 +72,10 @@ export async function renderCertificateCanvas(
     await document.fonts.ready;
   }
 
-  const widthPx = Math.round((A4_LANDSCAPE_MM.width / 25.4) * dpi);
-  const heightPx = Math.round((A4_LANDSCAPE_MM.height / 25.4) * dpi);
-  const ptToPx = widthPx / A4_LANDSCAPE_PT.width;
+  const spec = getPageSizeSpec(template.pageSize);
+  const widthPx = Math.round((spec.mm.width / 25.4) * dpi);
+  const heightPx = Math.round((spec.mm.height / 25.4) * dpi);
+  const ptToPx = widthPx / spec.pt.width;
 
   const canvas = document.createElement('canvas');
   canvas.width = widthPx;
@@ -162,21 +163,46 @@ export async function downloadCertificatePng(
   document.body.removeChild(link);
 }
 
+function drawCutLine(pdf: jsPDF) {
+  pdf.setDrawColor(210, 210, 210);
+  pdf.setLineWidth(0.25);
+  pdf.setLineDashPattern([2, 2], 0);
+  pdf.line(0, 148.5, 210, 148.5);
+  pdf.setLineDashPattern([], 0);
+}
+
 export async function downloadCertificatePdf(
   template: CertificateTemplate,
   fields: CertificateField[],
   fileName: string,
-  dpi: number = 200
+  dpi: number = 200,
+  twoUpOnA4: boolean = false
 ): Promise<void> {
   const canvas = await renderCertificateCanvas(template, fields, dpi);
   const imgData = canvas.toDataURL('image/jpeg', 0.96);
+
+  if (twoUpOnA4 && template.pageSize === 'a5-landscape') {
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true,
+    });
+    pdf.addImage(imgData, 'JPEG', 0, 0, 210, 148);
+    drawCutLine(pdf);
+    pdf.addImage(imgData, 'JPEG', 0, 149, 210, 148);
+    pdf.save(`${sanitizeFileName(fileName)}_2up_A4.pdf`);
+    return;
+  }
+
+  const spec = getPageSizeSpec(template.pageSize);
   const pdf = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
-    format: 'a4',
+    format: [spec.mm.width, spec.mm.height],
     compress: true,
   });
-  pdf.addImage(imgData, 'JPEG', 0, 0, A4_LANDSCAPE_MM.width, A4_LANDSCAPE_MM.height);
+  pdf.addImage(imgData, 'JPEG', 0, 0, spec.mm.width, spec.mm.height);
   pdf.save(`${sanitizeFileName(fileName)}.pdf`);
 }
 
@@ -186,20 +212,33 @@ export async function downloadBatchCertificatesPdf(
   rows: BatchRecipientRow[],
   fileName: string,
   dpi: number = 200,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  twoUpOnA4: boolean = false
 ): Promise<void> {
+  const useTwoUp = twoUpOnA4 && template.pageSize === 'a5-landscape';
+  const spec = getPageSizeSpec(template.pageSize);
   const pdf = new jsPDF({
-    orientation: 'landscape',
+    orientation: useTwoUp ? 'portrait' : 'landscape',
     unit: 'mm',
-    format: 'a4',
+    format: useTwoUp ? 'a4' : [spec.mm.width, spec.mm.height],
     compress: true,
   });
 
   for (let i = 0; i < rows.length; i++) {
     const canvas = await renderCertificateCanvas(template, fields, dpi, rows[i].values);
     const imgData = canvas.toDataURL('image/jpeg', 0.95);
-    if (i > 0) pdf.addPage('a4', 'landscape');
-    pdf.addImage(imgData, 'JPEG', 0, 0, A4_LANDSCAPE_MM.width, A4_LANDSCAPE_MM.height);
+
+    if (useTwoUp) {
+      const slot = i % 2;
+      if (i > 0 && slot === 0) pdf.addPage('a4', 'portrait');
+      const offsetY = slot === 0 ? 0 : 149;
+      pdf.addImage(imgData, 'JPEG', 0, offsetY, 210, 148);
+      if (slot === 0) drawCutLine(pdf);
+    } else {
+      if (i > 0) pdf.addPage([spec.mm.width, spec.mm.height], 'landscape');
+      pdf.addImage(imgData, 'JPEG', 0, 0, spec.mm.width, spec.mm.height);
+    }
+
     onProgress?.(i + 1, rows.length);
     // Yield briefly so the UI progress indicator repaints on large batches
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -211,10 +250,13 @@ export async function downloadBatchCertificatesPdf(
 export async function printCertificate(
   template: CertificateTemplate,
   fields: CertificateField[],
-  dpi: number = 200
+  dpi: number = 200,
+  twoUpOnA4: boolean = false
 ): Promise<void> {
   const canvas = await renderCertificateCanvas(template, fields, dpi);
   const imgData = canvas.toDataURL('image/jpeg', 0.96);
+  const useTwoUp = twoUpOnA4 && template.pageSize === 'a5-landscape';
+  const spec = getPageSizeSpec(template.pageSize);
 
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
@@ -228,33 +270,62 @@ export async function printCertificate(
     throw new Error('Could not prepare print frame.');
   }
 
-  doc.write(`
-    <html>
-      <head>
-        <title>Print Certificate (A4 Landscape)</title>
-        <style>
-          @page { size: A4 landscape; margin: 0; }
-          html, body { margin: 0; padding: 0; background: #ffffff; }
-          img { width: 297mm; height: 210mm; display: block; object-fit: contain; }
-        </style>
-      </head>
-      <body>
-        <img src="${imgData}" alt="Certificate" />
-      </body>
-    </html>
-  `);
+  if (useTwoUp) {
+    doc.write(`
+      <html>
+        <head>
+          <title>Print 2× A5 Cards on A4</title>
+          <style>
+            @page { size: A4 portrait; margin: 0; }
+            html, body { margin: 0; padding: 0; background: #ffffff; }
+            .sheet { width: 210mm; height: 297mm; display: flex; flex-direction: column; justify-content: space-between; }
+            img { width: 210mm; height: 148mm; display: block; object-fit: contain; }
+            .cut { border-top: 0.4mm dashed #cbd5e1; width: 210mm; height: 0; }
+          </style>
+        </head>
+        <body>
+          <div class="sheet">
+            <img src="${imgData}" alt="Card 1" />
+            <div class="cut"></div>
+            <img src="${imgData}" alt="Card 2" />
+          </div>
+        </body>
+      </html>
+    `);
+  } else {
+    doc.write(`
+      <html>
+        <head>
+          <title>Print (${spec.shortLabel})</title>
+          <style>
+            @page { size: ${spec.printSizeCss}; margin: 0; }
+            html, body { margin: 0; padding: 0; background: #ffffff; }
+            img { width: ${spec.mm.width}mm; height: ${spec.mm.height}mm; display: block; object-fit: contain; }
+          </style>
+        </head>
+        <body>
+          <img src="${imgData}" alt="Card" />
+        </body>
+      </html>
+    `);
+  }
   doc.close();
 
-  const img = doc.querySelector('img');
-  if (img) {
-    img.onload = () => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      setTimeout(() => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 2000);
-    };
-  }
+  const imgs = Array.from(doc.querySelectorAll('img'));
+  let loadedCount = 0;
+  const triggerPrint = () => {
+    loadedCount += 1;
+    if (loadedCount < imgs.length) return;
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+    setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 2000);
+  };
+  imgs.forEach((img) => {
+    if (img.complete) triggerPrint();
+    else img.onload = triggerPrint;
+  });
 }
 
 export function downloadExcelTemplate(fields: CertificateField[], templateName: string): void {

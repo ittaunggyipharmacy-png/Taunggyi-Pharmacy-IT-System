@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { A4_PREVIEW_PX } from '../constants';
-import { CertificateField } from '../types';
+import { getPageSizeSpec } from '../constants';
+import { CertificateField, CertificatePageSize } from '../types';
 
 interface CertificateCanvasProps {
   backgroundUrl: string;
+  pageSize?: CertificatePageSize;
   fields: CertificateField[];
   selectedFieldId: string | null;
   zoom: number;
@@ -17,6 +18,7 @@ const SNAP_THRESHOLD_PERCENT = 1.2;
 
 export function CertificateCanvas({
   backgroundUrl,
+  pageSize = 'a4-landscape',
   fields,
   selectedFieldId,
   zoom,
@@ -97,8 +99,9 @@ export function CertificateCanvas({
     [onMoveField, onSelectField]
   );
 
-  const scaledW = A4_PREVIEW_PX.width * zoom;
-  const scaledH = A4_PREVIEW_PX.height * zoom;
+  const spec = getPageSizeSpec(pageSize);
+  const scaledW = spec.previewPx.width * zoom;
+  const scaledH = spec.previewPx.height * zoom;
 
   return (
     <div
@@ -118,8 +121,8 @@ export function CertificateCanvas({
           }}
           className="relative overflow-hidden bg-white shadow-xl select-none"
           style={{
-            width: `${A4_PREVIEW_PX.width}px`,
-            height: `${A4_PREVIEW_PX.height}px`,
+            width: `${spec.previewPx.width}px`,
+            height: `${spec.previewPx.height}px`,
             transform: `scale(${zoom})`,
             transformOrigin: '0 0',
           }}
@@ -131,7 +134,7 @@ export function CertificateCanvas({
           ) : (
             <img
               src={backgroundUrl}
-              alt="A4 Landscape certificate background"
+              alt={`${spec.shortLabel} background`}
               referrerPolicy="no-referrer"
               draggable={false}
               onError={() => setBgLoadError(true)}

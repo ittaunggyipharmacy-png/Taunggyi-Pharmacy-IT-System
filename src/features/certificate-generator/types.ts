@@ -1,17 +1,19 @@
 export type CertificateTextAlign = 'left' | 'center' | 'right';
 
+export type CertificatePageSize = 'a4-landscape' | 'a5-landscape';
+
 export interface CertificateField {
   id: string;
   key: string;
   label: string;
   text: string;
-  /** Horizontal anchor position as percentage of A4 landscape width (0–100) */
+  /** Horizontal anchor position as percentage of page width (0–100) */
   x: number;
-  /** Vertical center position as percentage of A4 landscape height (0–100) */
+  /** Vertical center position as percentage of page height (0–100) */
   y: number;
-  /** Maximum text box width as percentage of A4 landscape width */
+  /** Maximum text box width as percentage of page width */
   maxWidth: number;
-  /** Font size in typographic points (pt), matching A4 landscape (841.89 × 595.28 pt) */
+  /** Font size in typographic points (pt), matching the template's real physical size */
   fontSize: number;
   fontFamily: string;
   fontWeight: '400' | '500' | '600' | '700';
@@ -25,7 +27,9 @@ export interface CertificateField {
 export interface CertificateTemplate {
   id: string;
   name: string;
-  /** Data URL of the A4 landscape background artwork (PNG/JPG/WebP/SVG) */
+  /** Physical print size; defaults to 'a4-landscape' for older saved templates */
+  pageSize?: CertificatePageSize;
+  /** Image URL or data URL of the background artwork (PNG/JPG/WebP/SVG) */
   backgroundUrl: string;
   isBuiltIn?: boolean;
   fields: CertificateField[];

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { getPageSizeSpec } from '../constants';
 import {
   downloadBatchCertificatesPdf,
   downloadExcelTemplate,
@@ -29,8 +30,13 @@ export function BatchModal({
   const [rows, setRows] = useState<BatchRecipientRow[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
+  const [twoUpOnA4, setTwoUpOnA4] = useState(true);
 
   if (!isOpen) return null;
+
+  const isA5 = template.pageSize === 'a5-landscape';
+  const spec = getPageSizeSpec(template.pageSize);
+  const sheetCount = isA5 && twoUpOnA4 ? Math.ceil(rows.length / 2) : rows.length;
 
   const activeFields = fields.filter((f) => f.visible);
   const primaryField = activeFields[0] || fields[0];
@@ -92,9 +98,14 @@ export function BatchModal({
         rows,
         `${template.name}_batch_${rows.length}`,
         exportDpi,
-        (current, total) => setProgress({ current, total })
+        (current, total) => setProgress({ current, total }),
+        isA5 && twoUpOnA4
       );
-      toast.success(`Exported ${rows.length} A4 Landscape certificates to PDF.`);
+      toast.success(
+        isA5 && twoUpOnA4
+          ? `Exported ${rows.length} A5 cards on ${sheetCount} A4 sheet${sheetCount === 1 ? '' : 's'}.`
+          : `Exported ${rows.length} ${spec.shortLabel} pages to PDF.`
+      );
     } catch (error) {
       console.error('Batch certificate PDF export failed:', error);
       toast.error('Failed to generate batch PDF. Please try again.');
@@ -116,10 +127,10 @@ export function BatchModal({
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 px-6 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Batch Certificate PDF Export
+              Batch PDF Export
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {template.name} · A4 Landscape · {exportDpi} DPI
+              {template.name} · {spec.shortLabel} · {exportDpi} DPI
             </p>
           </div>
           <button
@@ -133,30 +144,44 @@ export function BatchModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          {/* Segmented mode switcher */}
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
-            <button
-              type="button"
-              onClick={() => setMode('paste')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                mode === 'paste'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              Paste Names
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('excel')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                mode === 'excel'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              Import Excel (.xlsx)
-            </button>
+          {/* Segmented mode switcher + A5 2-up option */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+              <button
+                type="button"
+                onClick={() => setMode('paste')}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === 'paste'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Paste Names
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('excel')}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === 'excel'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Import Excel (.xlsx)
+              </button>
+            </div>
+
+            {isA5 && (
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={twoUpOnA4}
+                  onChange={(e) => setTwoUpOnA4(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                2 cards per A4 Portrait sheet
+              </label>
+            )}
           </div>
 
           {mode === 'paste' ? (
@@ -276,8 +301,10 @@ export function BatchModal({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 px-6 py-4">
           <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             {isGenerating && progress
-              ? `Rendering page ${progress.current} of ${progress.total}...`
-              : `${rows.length} A4 Landscape page${rows.length === 1 ? '' : 's'} ready`}
+              ? `Rendering card ${progress.current} of ${progress.total}...`
+              : isA5 && twoUpOnA4
+                ? `${rows.length} card${rows.length === 1 ? '' : 's'} → ${sheetCount} A4 sheet${sheetCount === 1 ? '' : 's'}`
+                : `${rows.length} ${spec.shortLabel} page${rows.length === 1 ? '' : 's'} ready`}
           </div>
           <div className="flex items-center gap-2">
             <button

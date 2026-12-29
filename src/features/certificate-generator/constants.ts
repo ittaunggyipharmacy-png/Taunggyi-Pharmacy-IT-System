@@ -1,10 +1,41 @@
-import { CertificateField, CertificateTemplate } from './types';
+import { CertificateField, CertificatePageSize, CertificateTemplate } from './types';
 
-// Exact A4 Landscape dimensions
+// Exact A4 & A5 Landscape dimensions (1in = 96px = 25.4mm = 72pt)
 export const A4_LANDSCAPE_MM = { width: 297, height: 210 } as const;
 export const A4_LANDSCAPE_PT = { width: 841.89, height: 595.28 } as const;
-// Standard 96 DPI logical canvas size for WYSIWYG preview (1in = 96px = 25.4mm)
 export const A4_PREVIEW_PX = { width: 1122.52, height: 793.7 } as const;
+
+export const PAGE_SIZE_SPECS: Record<
+  CertificatePageSize,
+  {
+    label: string;
+    shortLabel: string;
+    printSizeCss: string;
+    mm: { width: number; height: number };
+    pt: { width: number; height: number };
+    previewPx: { width: number; height: number };
+  }
+> = {
+  'a4-landscape': {
+    label: 'A4 Landscape · 297 × 210 mm',
+    shortLabel: 'A4 Landscape',
+    printSizeCss: 'A4 landscape',
+    mm: { width: 297, height: 210 },
+    pt: { width: 841.89, height: 595.28 },
+    previewPx: { width: 1122.52, height: 793.7 },
+  },
+  'a5-landscape': {
+    label: 'A5 Landscape · 210 × 148 mm',
+    shortLabel: 'A5 Landscape',
+    printSizeCss: 'A5 landscape',
+    mm: { width: 210, height: 148 },
+    pt: { width: 595.28, height: 419.53 },
+    previewPx: { width: 793.7, height: 559.37 },
+  },
+};
+
+export const getPageSizeSpec = (pageSize?: CertificatePageSize) =>
+  PAGE_SIZE_SPECS[pageSize || 'a4-landscape'];
 
 export const CERTIFICATE_FONTS = [
   { label: 'Playfair Display (Serif)', value: '"Playfair Display", "Noto Sans Myanmar", serif' },
@@ -192,9 +223,81 @@ export const createInternshipFields = (): CertificateField[] => [
   },
 ];
 
+export const createBirthdayA5Fields = (): CertificateField[] => [
+  {
+    id: 'field-month',
+    key: 'month',
+    label: 'Month',
+    text: 'September',
+    x: 75,
+    y: 35.9,
+    maxWidth: 22,
+    fontSize: 16,
+    fontFamily: CERTIFICATE_FONTS[6].value,
+    fontWeight: '700',
+    fontStyle: 'italic',
+    color: '#670f73',
+    align: 'center',
+    letterSpacing: 0,
+    visible: true,
+  },
+  {
+    id: 'field-heading',
+    key: 'heading',
+    label: 'Heading',
+    text: 'Happy Birthday',
+    x: 27,
+    y: 33,
+    maxWidth: 44,
+    fontSize: 38,
+    fontFamily: CERTIFICATE_FONTS[4].value,
+    fontWeight: '400',
+    fontStyle: 'normal',
+    color: '#ffffff',
+    align: 'center',
+    letterSpacing: 0.4,
+    visible: true,
+  },
+  {
+    id: 'field-name',
+    key: 'name',
+    label: 'Recipient Name',
+    text: 'Ma Su Myat Noe',
+    x: 27,
+    y: 49,
+    maxWidth: 44,
+    fontSize: 22,
+    fontFamily: CERTIFICATE_FONTS[0].value,
+    fontWeight: '700',
+    fontStyle: 'normal',
+    color: '#670f73',
+    align: 'center',
+    letterSpacing: 0.2,
+    visible: true,
+  },
+  {
+    id: 'field-message',
+    key: 'message',
+    label: 'Birthday Wish',
+    text: 'Wishing you a joyful year ahead filled with good health, happiness, and success.\n— Taunggyi Pharmacy Team',
+    x: 27,
+    y: 66,
+    maxWidth: 40,
+    fontSize: 11.5,
+    fontFamily: CERTIFICATE_FONTS[1].value,
+    fontWeight: '500',
+    fontStyle: 'normal',
+    color: '#ffffff',
+    align: 'center',
+    letterSpacing: 0,
+    visible: true,
+  },
+];
+
 export const INTERNSHIP_TEMPLATE: CertificateTemplate = {
   id: 'builtin-tgp-internship',
   name: 'Internship Certificate',
+  pageSize: 'a4-landscape',
   backgroundUrl: '/assets/certificates/internship_certificate_blank.png?v=2',
   isBuiltIn: true,
   fields: createInternshipFields(),
@@ -202,9 +305,21 @@ export const INTERNSHIP_TEMPLATE: CertificateTemplate = {
   updatedAt: '2026-12-28T00:00:00.000Z',
 };
 
+export const BIRTHDAY_A5_TEMPLATE: CertificateTemplate = {
+  id: 'builtin-tgp-birthday-a5',
+  name: 'Birthday Card (A5)',
+  pageSize: 'a5-landscape',
+  backgroundUrl: '/assets/certificates/birthday_card_a5_blank.png',
+  isBuiltIn: true,
+  fields: createBirthdayA5Fields(),
+  createdAt: '2026-12-29T00:00:00.000Z',
+  updatedAt: '2026-12-29T00:00:00.000Z',
+};
+
 export const CLASSIC_SAMPLE_TEMPLATE: CertificateTemplate = {
   id: 'builtin-tgp-classic',
   name: 'Classic Appreciation (Sample)',
+  pageSize: 'a4-landscape',
   backgroundUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(STARTER_CERTIFICATE_SVG)}`,
   isBuiltIn: true,
   fields: createDefaultFields(),
@@ -215,6 +330,7 @@ export const CLASSIC_SAMPLE_TEMPLATE: CertificateTemplate = {
 export const BUILT_IN_TEMPLATE: CertificateTemplate = INTERNSHIP_TEMPLATE;
 export const BUILT_IN_TEMPLATES: CertificateTemplate[] = [
   INTERNSHIP_TEMPLATE,
+  BIRTHDAY_A5_TEMPLATE,
   CLASSIC_SAMPLE_TEMPLATE,
 ];
 
